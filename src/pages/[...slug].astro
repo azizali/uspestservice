@@ -1,0 +1,32 @@
+---
+// Renders each mirrored WordPress page. Head and body are injected verbatim so
+// Elementor markup, classes and inline styles stay identical to the original.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export function getStaticPaths() {
+  const dir = path.resolve('src/data/pages');
+  const index = JSON.parse(fs.readFileSync(path.join(dir, '_index.json'), 'utf8'));
+  return index.map(({ slug, file }) => {
+    const html = fs.readFileSync(path.join(dir, file), 'utf8');
+    const htmlTag = html.match(/<html([^>]*)>/i)?.[1] ?? '';
+    // Drop WordPress-only discovery links that cannot work on a static host.
+    const head = (html.match(/<head[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '')
+      .replace(/<link\b[^>]*(?:api\.w\.org|wp-json|rel=["']EditURI["']|rel=["']shortlink["']|xmlrpc\.php)[^>]*>\s*/gi, '');
+    const bodyTag = html.match(/<body([^>]*)>/i)?.[1] ?? '';
+    const body = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? '';
+    const attrs = (s) => Object.fromEntries([...s.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)].map((m) => [m[1], m[2] ?? '']));
+    return {
+      params: { slug: slug === 'index' ? undefined : slug },
+      props: { head, body, htmlAttrs: attrs(htmlTag), bodyAttrs: attrs(bodyTag) },
+    };
+  });
+}
+
+const { head, body, htmlAttrs, bodyAttrs } = Astro.props;
+---
+<!doctype html>
+<html {...htmlAttrs}>
+  <head set:html={head} />
+  <body {...bodyAttrs} set:html={body} />
+</html>
